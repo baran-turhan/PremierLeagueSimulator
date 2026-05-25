@@ -1,0 +1,511 @@
+openapi: 3.0.3
+info:
+  title: Premier League Simulator API
+  version: 1.0.0
+  description: |
+    REST API for simulating a 4-team league season, replaying standings from scratch,
+    editing played match scores, and generating Monte Carlo championship predictions.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: Health
+  - name: League
+  - name: Matches
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /api/league/init:
+    post:
+      tags: [League]
+      summary: Initialize a new league season
+      description: Creates a new season and all fixtures grouped by week.
+      operationId: initLeague
+      responses:
+        '201':
+          description: Season initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeagueInitResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/league/status:
+    get:
+      tags: [League]
+      summary: Get current league status
+      operationId: getLeagueStatus
+      responses:
+        '200':
+          description: Season status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeasonResponse'
+        '404':
+          description: Season not initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/league/standings:
+    get:
+      tags: [League]
+      summary: Get recalculated standings
+      description: Rebuilds standings by replaying all played matches.
+      operationId: getStandings
+      responses:
+        '200':
+          description: Current standings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandingsResponse'
+        '404':
+          description: Season not initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/league/next-week:
+    post:
+      tags: [League]
+      summary: Simulate next unplayed week
+      operationId: playNextWeek
+      responses:
+        '200':
+          description: Week simulated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayNextWeekResponse'
+        '404':
+          description: Season not initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Season already completed or no pending matches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/league/play-all:
+    post:
+      tags: [League]
+      summary: Simulate all remaining weeks
+      operationId: playAll
+      responses:
+        '200':
+          description: Remaining weeks simulated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayAllResponse'
+        '404':
+          description: Season not initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/league/predictions:
+    get:
+      tags: [League]
+      summary: Get championship predictions
+      description: Available from week 4 onwards; uses Monte Carlo simulation.
+      operationId: getPredictions
+      responses:
+        '200':
+          description: Championship probabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictionsResponse'
+        '400':
+          description: Predictions unavailable before week 4
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Season not initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/matches/week/{week}:
+    get:
+      tags: [Matches]
+      summary: Get matches by week
+      operationId: getMatchesByWeek
+      parameters:
+        - in: path
+          name: week
+          required: true
+          description: Week number (1-6)
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Week fixtures or results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekMatchesResponse'
+        '400':
+          description: Invalid week parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Season or week not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/matches/{id}:
+    put:
+      tags: [Matches]
+      summary: Update a played match result
+      description: Updates score of a played match and recalculates standings from scratch.
+      operationId: updateMatchResult
+      parameters:
+        - in: path
+          name: id
+          required: true
+          description: Match ID
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMatchRequest'
+      responses:
+        '200':
+          description: Updated standings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StandingsResponse'
+        '400':
+          description: Invalid ID/body/score or match not played
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Match or season not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: season is not initialized
+
+    SeasonResponse:
+      type: object
+      required: [id, current_week, total_weeks, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        current_week:
+          type: integer
+          example: 2
+        total_weeks:
+          type: integer
+          example: 6
+        status:
+          type: string
+          enum: [pending, in_progress, completed]
+          example: in_progress
+
+    TeamResponse:
+      type: object
+      required: [id, name, strength]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Manchester United
+        strength:
+          type: integer
+          example: 20
+
+    MatchResponse:
+      type: object
+      required: [id, week, season_id, home_team, away_team, is_played]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 5
+        week:
+          type: integer
+          example: 3
+        season_id:
+          type: integer
+          format: int64
+          example: 1
+        home_team:
+          $ref: '#/components/schemas/TeamResponse'
+        away_team:
+          $ref: '#/components/schemas/TeamResponse'
+        home_goals:
+          type: integer
+          nullable: true
+          example: 2
+        away_goals:
+          type: integer
+          nullable: true
+          example: 1
+        is_played:
+          type: boolean
+          example: true
+
+    StandingResponse:
+      type: object
+      required:
+        - position
+        - team
+        - played
+        - won
+        - drawn
+        - lost
+        - goals_for
+        - goals_against
+        - goal_difference
+        - points
+      properties:
+        position:
+          type: integer
+          example: 1
+        team:
+          $ref: '#/components/schemas/TeamResponse'
+        played:
+          type: integer
+          example: 3
+        won:
+          type: integer
+          example: 2
+        drawn:
+          type: integer
+          example: 1
+        lost:
+          type: integer
+          example: 0
+        goals_for:
+          type: integer
+          example: 5
+        goals_against:
+          type: integer
+          example: 2
+        goal_difference:
+          type: integer
+          example: 3
+        points:
+          type: integer
+          example: 7
+
+    LeagueInitResponse:
+      type: object
+      required: [season, fixtures_by_week]
+      properties:
+        season:
+          $ref: '#/components/schemas/SeasonResponse'
+        fixtures_by_week:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/MatchResponse'
+
+    StandingsResponse:
+      type: object
+      required: [season, standings]
+      properties:
+        season:
+          $ref: '#/components/schemas/SeasonResponse'
+        standings:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandingResponse'
+
+    PlayNextWeekResponse:
+      type: object
+      required: [season, week, matches, standings]
+      properties:
+        season:
+          $ref: '#/components/schemas/SeasonResponse'
+        week:
+          type: integer
+          example: 3
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchResponse'
+        standings:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandingResponse'
+
+    PlayAllResponse:
+      type: object
+      required: [season, results_by_week, standings]
+      properties:
+        season:
+          $ref: '#/components/schemas/SeasonResponse'
+        results_by_week:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/MatchResponse'
+        standings:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandingResponse'
+
+    WeekMatchesResponse:
+      type: object
+      required: [season_id, week, matches]
+      properties:
+        season_id:
+          type: integer
+          format: int64
+          example: 1
+        week:
+          type: integer
+          example: 4
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchResponse'
+
+    UpdateMatchRequest:
+      type: object
+      required: [home_goals, away_goals]
+      properties:
+        home_goals:
+          type: integer
+          minimum: 0
+          example: 1
+        away_goals:
+          type: integer
+          minimum: 0
+          example: 1
+
+    PredictionResponse:
+      type: object
+      required: [team_id, team_name, win_probability_pct]
+      properties:
+        team_id:
+          type: integer
+          format: int64
+          example: 2
+        team_name:
+          type: string
+          example: Liverpool
+        win_probability_pct:
+          type: number
+          format: float
+          example: 41.27
+
+    PredictionsResponse:
+      type: object
+      required: [season, predictions]
+      properties:
+        season:
+          $ref: '#/components/schemas/SeasonResponse'
+        predictions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PredictionResponse'

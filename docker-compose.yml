@@ -1,0 +1,37 @@
+services:
+  app:
+    build: .
+    container_name: premier-league-api
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_PORT: "8080"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: league
+      DB_USER: league_user
+      DB_PASSWORD: secret
+      PREDICTION_ITERATIONS: "10000"
+
+  db:
+    image: postgres:16-alpine
+    container_name: premier-league-db
+    environment:
+      POSTGRES_DB: league
+      POSTGRES_USER: league_user
+      POSTGRES_PASSWORD: secret
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U league_user -d league"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
